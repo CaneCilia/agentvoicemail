@@ -30,17 +30,22 @@ async function handleVoiceInput(inputData, userId, message) {
   if (!text || text.trim().length < 5) return;
 
   try {
-    const { found, eventName, time, result } = extractSchedule(text, entities || []);
+    const { found, eventName, date, time, from, to, extractedTime, result } = extractSchedule(text, entities || []);
     const userName = message.member?.displayName || message.author.globalName || message.author.username;
 
     let reminderId = null;
 
     if (found) {
-      console.log(`[Bot] Schedule detected: "${eventName}" at "${time}". Saving to Firestore as pending...`);
+      const finalFrom = from || userName;
+      const finalTo = to || null;
+
+      console.log(`[Bot] Schedule detected: "${eventName}" at "${date} ${time}". Saving to Firestore as pending...`);
       reminderId = await saveReminder({
         task:          eventName,
-        date:          time,
+        date:          date,
         time:          time,
+        from:          finalFrom,
+        to:            finalTo,
         due_date:      null,
         status:        "pending",
         transcription: text,
@@ -50,7 +55,18 @@ async function handleVoiceInput(inputData, userId, message) {
         guildId:       message.guild?.id || null,
         source:        "discord_bot"
       });
-      message.reply(`✅ Reminder set: **${eventName}** for **${time}**`);
+
+      let replyMsg = `✅ **Reminder set:**\n` +
+        `Task Name: ${eventName}\n` +
+        `Date: ${date}\n` +
+        `Time : ${time}`;
+      if (finalFrom) {
+        replyMsg += `\nFrom: ${finalFrom}`;
+      }
+      if (finalTo) {
+        replyMsg += `\nTo: ${finalTo}`;
+      }
+      message.reply(replyMsg);
     } else {
       console.log(`[Bot] No schedule detected. Saving to Firestore as no_schedule...`);
       reminderId = await saveReminder({

@@ -88,11 +88,11 @@ router.post("/process", upload.single("audio"), async (req, res) => {
 
     // ── PHASE 2b: Extract schedule from stored transcript + entities ────────
     console.log("[Step 1] Analyzing the content of the text for entities (time, date, location, etc.)...");
-    const { found, eventName, time, result } = extractSchedule(
+    const { found, eventName, date, time, from, to, result } = extractSchedule(
       stored.transcript,
       stored.entities
     );
-    console.log(`[Step 1] Schedule detection result: found=${found}, eventName="${eventName}", time="${time}"`);
+    console.log(`[Step 1] Schedule detection result: found=${found}, eventName="${eventName}", date="${date}", time="${time}"`);
 
     // ── PHASE 2c: Save reminder to Firestore (always, but with different status) ──
     let reminderId = null;
@@ -101,8 +101,10 @@ router.post("/process", upload.single("audio"), async (req, res) => {
         console.log("[Step 1] Entities/schedule found. Extracting and storing in reminders collection as 'pending'...");
         reminderId = await saveReminder({
           task:          eventName,
-          date:          time,
+          date:          date,
           time:          time,
+          from:          from || meta.username || null,
+          to:            to || null,
           due_date:      null,
           status:        "pending",
           transcription: stored.transcript,
@@ -174,7 +176,7 @@ router.post("/analyze/:voiceMessageId", async (req, res) => {
 
     const stored = await getVoiceMessage(voiceMessageId);
 
-    const { found, eventName, time, result } = extractSchedule(
+    const { found, eventName, date, time, from, to, result } = extractSchedule(
       stored.transcript,
       stored.entities
     );
@@ -185,8 +187,10 @@ router.post("/analyze/:voiceMessageId", async (req, res) => {
       try {
         reminderId = await saveReminder({
           task: eventName,
-          date: time,
+          date: date,
           time: time,
+          from: from || stored.username || null,
+          to: to || null,
           due_date: null,
           status: "pending",
           transcription: stored.transcript,

@@ -7,6 +7,8 @@ function AddReminder({ onReminderAdded, onAddLog }) {
   // Text reminder states
   const [task, setTask] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
   // Voice reminder states
   const [isRecording, setIsRecording] = useState(false);
@@ -35,7 +37,9 @@ function AddReminder({ onReminderAdded, onAddLog }) {
           date: new Date(dueDate).toLocaleDateString(),
           time: new Date(dueDate).toLocaleTimeString(),
           due_date: new Date(dueDate).toISOString(),
-          userName: "Web User",
+          from: from || null,
+          to: to || null,
+          userName: from || "Web User",
           userId: "web-client",
           status: "pending",
           createdAt: timestamp
@@ -46,6 +50,8 @@ function AddReminder({ onReminderAdded, onAddLog }) {
         onAddLog(`[Step 1] ✅ Reminder created successfully in Firestore`);
         setTask("");
         setDueDate("");
+        setFrom("");
+        setTo("");
         onReminderAdded();
       } else {
         const errData = await response.json();
@@ -210,6 +216,32 @@ function AddReminder({ onReminderAdded, onAddLog }) {
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
                 required
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                From (Optional)
+              </label>
+              <input
+                type="text"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                placeholder="Alice"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                To (Optional)
+              </label>
+              <input
+                type="text"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:bg-white transition-all"
+                placeholder="Bob"
               />
             </div>
           </div>

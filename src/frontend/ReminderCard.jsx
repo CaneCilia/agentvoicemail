@@ -54,6 +54,24 @@ function ReminderCard({ reminder }) {
           </span>
         </div>
 
+        {/* From & To Badges */}
+        {(reminder.from || reminder.to) && (
+          <div className="flex flex-wrap gap-3 mb-4 text-xs text-slate-600 bg-slate-50/30 p-2.5 rounded-xl border border-slate-100">
+            {reminder.from && (
+              <div className="flex items-center gap-1">
+                <span className="font-bold text-slate-400">From:</span>
+                <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-medium">{reminder.from}</span>
+              </div>
+            )}
+            {reminder.to && (
+              <div className="flex items-center gap-1">
+                <span className="font-bold text-slate-400">To:</span>
+                <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-semibold">{reminder.to}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Original Transcript */}
         {reminder.transcription && (
           <div className="mb-4 bg-slate-50/50 border border-slate-100 rounded-xl p-3.5 text-xs text-slate-600 italic relative">

@@ -73,7 +73,16 @@ function extractSchedule(transcript, entities = []) {
 
   if (!hasScheduleIntent) {
     console.log("🔍 [Extractor] No scheduling keywords found.");
-    return { found: false, eventName: null, time: null, result: "No schedules found" };
+    return {
+      found: false,
+      eventName: null,
+      date: null,
+      time: null,
+      from: null,
+      to: null,
+      extractedTime: null,
+      result: "No schedules found",
+    };
   }
 
   // ── Step 2: Harvest time/date entities from Deepgram ─────────────────────
@@ -104,18 +113,121 @@ function extractSchedule(transcript, entities = []) {
     console.log(
       "🔍 [Extractor] Intent detected but no time reference found."
     );
-    return { found: false, eventName: null, time: null, result: "No schedules found" };
+    return {
+      found: false,
+      eventName: null,
+      date: null,
+      time: null,
+      from: null,
+      to: null,
+      extractedTime: null,
+      result: "No schedules found",
+    };
   }
 
   // ── Step 4: Derive the event name ─────────────────────────────────────────
   const eventName = deriveEventName(transcript, lower, timeEntities);
 
+  // Extract individual date and time components
+  let dateVal = null;
+  let timeVal = null;
+
+  const dateEntity = entities.find((e) => e.type?.toUpperCase() === "DATE");
+  const timeEntity = entities.find((e) => e.type?.toUpperCase() === "TIME");
+  const dateTimeEntity = entities.find((e) => e.type?.toUpperCase() === "DATE_TIME");
+
+  if (dateEntity) dateVal = dateEntity.value || dateEntity.text;
+  if (timeEntity) timeVal = timeEntity.value || timeEntity.text;
+
+  if (dateTimeEntity) {
+    const val = dateTimeEntity.value || dateTimeEntity.text;
+    if (!dateVal) dateVal = val;
+    if (!timeVal) timeVal = val;
+  }
+
+  // Fallback to regex scans for date
+  if (!dateVal) {
+    const datePatterns = [
+      /\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
+      /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?\b/i,
+      /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i,
+      /\bnext\s+(?:week|month|monday|tuesday|wednesday|thursday|friday)\b/i,
+      /\b\d{4}-\d{2}-\d{2}\b/,
+      /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/,
+    ];
+    for (const pattern of datePatterns) {
+      const match = transcript.match(pattern);
+      if (match) {
+        dateVal = match[0].trim();
+        break;
+      }
+    }
+  }
+
+  // Fallback to regex scans for time
+  if (!timeVal) {
+    const timePatterns = [
+      /\b\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?\b/,
+      /\bat\s+\d{1,2}\s*(?:AM|PM|am|pm)\b/,
+      /\b\d{1,2}\s*(?:AM|PM|am|pm)\b/,
+    ];
+    for (const pattern of timePatterns) {
+      const match = transcript.match(pattern);
+      if (match) {
+        timeVal = match[0].trim();
+        break;
+      }
+    }
+  }
+
+  // Fallback if neither date nor time is resolved
+  if (!dateVal && !timeVal) {
+    dateVal = extractedTime;
+    timeVal = extractedTime;
+  } else {
+    if (!dateVal) dateVal = "Today";
+    if (!timeVal) timeVal = "9:00 AM";
+  }
+
+  // Extract optional from/to entities from transcript
+  let fromVal = null;
+  let toVal = null;
+
+  const toMatch = transcript.match(/(?:remind|tell|send\s+reminder\s+to|reminder\s+for)\s+([a-zA-Z0-9_@]+)(?:\s+to\b|\b)/i);
+  if (toMatch) {
+    const candidate = toMatch[1].trim();
+    const lowerCandidate = candidate.toLowerCase();
+    if (lowerCandidate !== "me" && lowerCandidate !== "us" && lowerCandidate !== "myself") {
+      toVal = capitalize(candidate);
+    }
+  }
+
+  const fromMatch = transcript.match(/(?:from|sent\s+by)\s+([a-zA-Z0-9_@]+)/i);
+  if (fromMatch) {
+    fromVal = capitalize(fromMatch[1].trim());
+  }
+
   // ── Step 5: Format output ─────────────────────────────────────────────────
-  const result = `Event Name: ${eventName}\nTime: ${extractedTime}`;
+  let result = `Task Name: ${eventName}\nDate: ${dateVal}\nTime : ${timeVal}`;
+  if (fromVal) {
+    result += `\nFrom: ${fromVal}`;
+  }
+  if (toVal) {
+    result += `\nTo: ${toVal}`;
+  }
 
   console.log(`✅ [Extractor] Extracted → ${result.replace(/\n/g, " | ")}`);
 
-  return { found: true, eventName, time: extractedTime, result };
+  return {
+    found: true,
+    eventName,
+    date: dateVal,
+    time: timeVal,
+    from: fromVal,
+    to: toVal,
+    extractedTime,
+    result,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

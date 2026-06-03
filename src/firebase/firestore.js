@@ -16,6 +16,8 @@ async function saveReminder(data) {
     task: data.task,
     date: data.date,
     time: data.time,
+    from: data.from || null,
+    to: data.to || null,
     due_date: data.due_date || null,
     status: data.status || "pending",
     createdAt: new Date().toISOString(),

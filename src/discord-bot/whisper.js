@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { transcribeAudioWithClaude } = require("./claude-transcribe");
+const { transcribeAudio } = require("../../backend/services/whisperService");
 const prism = require("prism-media");
 const ffmpeg = require("ffmpeg-static");
 
@@ -47,10 +47,18 @@ async function processVoiceStream(stream, userId) {
 
     fileStream.on("finish", async () => {
       try {
-        const text = await transcribeAudioWithClaude(filePath);
+        const meta = {
+          audioFilename: fileName,
+          userId: userId,
+          source: "discord_bot"
+        };
+        const { transcript, entities, voiceMessageId } = await transcribeAudio(filePath, meta);
         const audioUrl = await uploadToStorage(filePath, fileName);
-        fs.unlinkSync(filePath);
-        resolve({ text, audioUrl });
+        
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+        resolve({ text: transcript, entities, voiceMessageId, audioUrl });
       } catch (err) {
         reject(err);
       }
@@ -79,10 +87,18 @@ async function processVoiceFile(url, userId) {
   return new Promise((resolve, reject) => {
     writer.on("finish", async () => {
       try {
-        const text = await transcribeAudioWithClaude(filePath);
+        const meta = {
+          audioFilename: fileName,
+          userId: userId,
+          source: "discord_bot"
+        };
+        const { transcript, entities, voiceMessageId } = await transcribeAudio(filePath, meta);
         const audioUrl = await uploadToStorage(filePath, fileName);
-        fs.unlinkSync(filePath);
-        resolve({ text, audioUrl });
+        
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+        resolve({ text: transcript, entities, voiceMessageId, audioUrl });
       } catch (err) {
         reject(err);
       }

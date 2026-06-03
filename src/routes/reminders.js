@@ -12,9 +12,25 @@ const {
 // GET all reminders
 router.get("/", async (req, res) => {
   try {
+    console.log("\n[Step 2] Fetch reminders request received from frontend");
+    console.log("[Step 2] Fetching reminders from Firestore...");
     const reminders = await getReminders();
+    console.log(`[Step 2] Successfully fetched ${reminders.length} reminders from Firestore`);
+    
+    // Check if there is any reminder with status 'pending'
+    const pendingReminders = reminders.filter(r => r.status === "pending");
+    console.log(`[Step 2] Checking status: Found ${pendingReminders.length} pending reminder(s)`);
+    if (pendingReminders.length > 0) {
+      pendingReminders.forEach((r, idx) => {
+        console.log(`  -> Pending #${idx + 1}: "${r.task}" (due: ${r.date || r.time || 'N/A'})`);
+      });
+    } else {
+      console.log("  -> No pending reminders found.");
+    }
+    
     res.json(reminders);
   } catch (err) {
+    console.error("[Step 2] ❌ Error fetching reminders:", err.message);
     res.status(500).json({
       error: err.message,
     });

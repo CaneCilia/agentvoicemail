@@ -7,7 +7,7 @@ async function saveReminder(data) {
   }
 
   // Ensure status is valid
-  if (!["pending", "completed", "cancelled"].includes(data.status)) {
+  if (!["pending", "completed", "cancelled", "no_schedule"].includes(data.status)) {
     data.status = "pending";
   }
 
@@ -67,7 +67,7 @@ async function getReminderById(reminderId) {
 }
 
 async function updateReminderStatus(reminderId, status) {
-  if (!["pending", "completed", "cancelled"].includes(status)) {
+  if (!["pending", "completed", "cancelled", "no_schedule"].includes(status)) {
     throw new Error("Invalid status");
   }
 

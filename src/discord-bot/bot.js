@@ -3,8 +3,9 @@ require("dotenv").config({ path: path.join(__dirname, "../../backend/.env") });
 const { Client, GatewayIntentBits, ChannelType, Partials } = require("discord.js");
 const { joinVoiceChannel, createAudioPlayer, NoSubscriberBehavior, EndBehaviorType, VoiceConnectionStatus } = require("@discordjs/voice");
 const { processVoiceStream, processVoiceFile } = require("./whisper");
-const { extractReminderWithClaude } = require("./claude");
+const { extractSchedule } = require("../../backend/services/extractorService");
 const { saveReminder } = require("../firebase/firestore");
+const { markVoiceMessageProcessed } = require("../firebase/voiceMessages");
 const { startReminderService } = require("../functions/reminderService");
 
 const client = new Client({
@@ -24,25 +25,61 @@ client.once("ready", () => {
 });
 
 async function handleVoiceInput(inputData, userId, message) {
-  const { text, audioUrl } = inputData;
-  console.log(`Processing voice input: ${text}`);
+  const { text, entities, voiceMessageId, audioUrl } = inputData;
+  console.log(`\n[Bot] Processing voice input: "${text}"`);
   if (!text || text.trim().length < 5) return;
 
   try {
-    const reminder = await extractReminderWithClaude(text);
+    const { found, eventName, time, result } = extractSchedule(text, entities || []);
+    const userName = message.member?.displayName || message.author.globalName || message.author.username;
 
-    const id = await saveReminder({
-      ...reminder,
-      audioUrl: audioUrl || null,
-      userId: userId,
-      userName: message.member?.displayName || message.author.globalName || message.author.username,
-      createdAt: new Date().toISOString(),
-      status: "pending"
-    });
+    let reminderId = null;
 
-    message.reply(`✅ Reminder set: **${reminder.task}** for **${new Date(reminder.due_date).toLocaleString()}**`);
+    if (found) {
+      console.log(`[Bot] Schedule detected: "${eventName}" at "${time}". Saving to Firestore as pending...`);
+      reminderId = await saveReminder({
+        task:          eventName,
+        date:          time,
+        time:          time,
+        due_date:      null,
+        status:        "pending",
+        transcription: text,
+        audioUrl:      audioUrl || null,
+        userId:        userId,
+        username:      userName,
+        guildId:       message.guild?.id || null,
+        source:        "discord_bot"
+      });
+      message.reply(`✅ Reminder set: **${eventName}** for **${time}**`);
+    } else {
+      console.log(`[Bot] No schedule detected. Saving to Firestore as no_schedule...`);
+      reminderId = await saveReminder({
+        task:          "No schedules found",
+        date:          "N/A",
+        time:          "N/A",
+        due_date:      null,
+        status:        "no_schedule",
+        transcription: text,
+        audioUrl:      audioUrl || null,
+        userId:        userId,
+        username:      userName,
+        guildId:       message.guild?.id || null,
+        source:        "discord_bot"
+      });
+      message.reply(`No schedules found`);
+    }
+
+    // Update voice message status in Firestore if voiceMessageId exists
+    if (voiceMessageId) {
+      await markVoiceMessageProcessed(
+        voiceMessageId,
+        found ? "processed" : "no_schedule",
+        reminderId
+      );
+      console.log(`[Bot] Updated voice message ${voiceMessageId} in Firestore.`);
+    }
   } catch (err) {
-    console.error("Reminder extraction/saving failed:", err.message);
+    console.error("[Bot] Reminder extraction/saving failed:", err.message);
     message.reply(`❌ Failed to set reminder: ${err.message}`);
   }
 }

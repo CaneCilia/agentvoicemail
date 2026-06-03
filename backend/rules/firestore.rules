@@ -6,31 +6,75 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Reminders collection - Allow authenticated users to read/write their own reminders
+    // ── Reminders collection ──────────────────────────────────────────────
     match /reminders/{reminderId} {
-      // Allow anyone to read all reminders (if you want public access)
-      // Change to: if request.auth != null; for authenticated-only
+      // Public read — change to `request.auth != null` for auth-only access
       allow read: if true;
-      
-      // Allow create if it has required fields
+
+      // CREATE: required core fields must exist + valid status
+      // Also allows optional voice pipeline fields:
+      //   transcription, audioPath, audioUrl, source, userId, username, guildId
       allow create: if request.resource.data.keys().hasAll(['task', 'date', 'time', 'status'])
-        && request.resource.data.status in ['pending', 'completed', 'cancelled']
-        && request.resource.data.get('createdAt', null) != null;
-      
-      // Allow update of status and other non-critical fields
+        && request.resource.data.status in ['pending', 'completed', 'cancelled', 'no_schedule']
+        && request.resource.data.get('createdAt', null) != null
+        && request.resource.data.keys().hasOnly([
+             // Core fields
+             'task', 'date', 'time', 'status', 'createdAt', 'due_date',
+             // Voice pipeline fields
+             'transcription', 'audioPath', 'audioUrl', 'source',
+             // User metadata
+             'userId', 'username', 'guildId'
+           ]);
+
+      // UPDATE: immutable createdAt; allowed mutable fields:
+      //   status, updatedAt, completedAt, notifiedAt (reminder service writes this)
       allow update: if resource.data.createdAt == request.resource.data.createdAt
-        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'completedAt']));
-      
-      // Allow delete only if reminder is old enough (prevent accidental deletes)
-      allow delete: if request.time > timestamp.value(resource.data.createdAt) + duration.value(86400, 's');
+        && request.resource.data.diff(resource.data)
+             .affectedKeys()
+             .hasOnly(['status', 'updatedAt', 'completedAt', 'notifiedAt']);
+
+      // DELETE: only after 24 hours since creation
+      allow delete: if request.time > timestamp.value(resource.data.createdAt)
+                                      + duration.value(86400, 's');
     }
 
-    // Audio metadata collection
+    // ── Audio metadata collection ─────────────────────────────────────────
     match /audioFiles/{audioId} {
       allow read: if true;
+
+      // CREATE: must have storage reference and link back to a reminder
       allow create: if request.resource.data.keys().hasAll(['reminderId', 'storagePath', 'createdAt'])
         && request.resource.data.storagePath.matches('audio-uploads/.*');
-      allow delete: if request.time > timestamp.value(resource.data.createdAt) + duration.value(604800, 's');
+
+      // DELETE: only after 7 days
+      allow delete: if request.time > timestamp.value(resource.data.createdAt)
+                                      + duration.value(604800, 's');
+    }
+
+    // ── Voice messages collection ─────────────────────────────────────────
+    // Stores raw STT transcripts before extraction (Phase 1 of the pipeline).
+    match /voice_messages/{messageId} {
+      allow read: if true;
+
+      // CREATE: require transcript and status
+      allow create: if request.resource.data.keys().hasAll(['transcript', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly([
+             'transcript', 'entities', 'audioFilename', 'status',
+             'createdAt', 'processedAt', 'reminderId',
+             'userId', 'username', 'guildId', 'source'
+           ]);
+
+      // UPDATE: only allow status progression + processedAt + reminderId link
+      allow update: if resource.data.createdAt == request.resource.data.createdAt
+        && request.resource.data.diff(resource.data)
+             .affectedKeys()
+             .hasOnly(['status', 'processedAt', 'reminderId']);
+
+      // DELETE: only after 30 days
+      allow delete: if request.time > timestamp.value(resource.data.createdAt)
+                                      + duration.value(2592000, 's');
     }
   }
 }
+

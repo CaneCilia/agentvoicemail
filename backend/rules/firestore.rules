@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reminders collection - Allow authenticated users to read/write their own reminders
+    match /reminders/{reminderId} {
+      // Allow anyone to read all reminders (if you want public access)
+      // Change to: if request.auth != null; for authenticated-only
+      allow read: if true;
+      
+      // Allow create if it has required fields
+      allow create: if request.resource.data.keys().hasAll(['task', 'date', 'time', 'status'])
+        && request.resource.data.status in ['pending', 'completed', 'cancelled']
+        && request.resource.data.get('createdAt', null) != null;
+      
+      // Allow update of status and other non-critical fields
+      allow update: if resource.data.createdAt == request.resource.data.createdAt
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'completedAt']));
+      
+      // Allow delete only if reminder is old enough (prevent accidental deletes)
+      allow delete: if request.time > timestamp.value(resource.data.createdAt) + duration.value(86400, 's');
+    }
+
+    // Audio metadata collection
+    match /audioFiles/{audioId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['reminderId', 'storagePath', 'createdAt'])
+        && request.resource.data.storagePath.matches('audio-uploads/.*');
+      allow delete: if request.time > timestamp.value(resource.data.createdAt) + duration.value(604800, 's');
+    }
+  }
+}

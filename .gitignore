@@ -1,0 +1,44 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Firebase credentials
+**/voice-reminder-agent-firebase-adminsdk-*.json
+backend/voice-reminder-agent-firebase-adminsdk-*.json
+
+# Uploaded files
+/uploads/
+/uploads/*
+
+# Node modules
+node_modules/
+package-lock.json
+
+# Build outputs
+/build/
+/dist/
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime
+.cache/
+.tmp/
+temp/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
